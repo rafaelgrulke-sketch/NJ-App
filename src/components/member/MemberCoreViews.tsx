@@ -56,6 +56,7 @@ export type MemberTab =
   | 'espiritual'
   | 'contribuicoes'
   | 'notificacoes'
+  | 'privacidade'
   | 'mais';
 
 /* ==========================================================================

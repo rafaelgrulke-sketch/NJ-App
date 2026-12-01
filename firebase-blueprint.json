@@ -89,6 +89,12 @@
           "type": "object",
           "description": "Boolean flags for notification categories."
         },
+        "lgpdAcceptedAt": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 40,
+          "description": "ISO timestamp recording user acceptance of the LGPD Privacy Policy."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time"

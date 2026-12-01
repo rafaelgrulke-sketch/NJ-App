@@ -30,19 +30,22 @@ import { MemberTab } from './MemberCoreViews';
 /* ==========================================================================
    1. PEDIDOS DE ORAÇÃO (COM PRIVACIDADE LGPD)
    ========================================================================== */
-export const PrayerRequestsView: React.FC = () => {
+export const PrayerRequestsView: React.FC<{ onOpenPrivacy?: () => void }> = ({
+  onOpenPrivacy,
+}) => {
   const { prayers, submitPrayer, incrementPraying } = useChurch();
   const [authorName, setAuthorName] = useState('');
   const [isVisitor, setIsVisitor] = useState(false);
   const [category, setCategory] = useState('Família');
   const [message, setMessage] = useState('');
   const [privacy, setPrivacy] = useState<PrayerPrivacy>('comunidade');
+  const [lgpdAccepted, setLgpdAccepted] = useState(false);
 
   const publicPrayers = prayers.filter((p) => p.privacy === 'comunidade');
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!message.trim()) return;
+    if (!message.trim() || !lgpdAccepted) return;
     submitPrayer({
       authorName: authorName.trim(),
       isVisitor,
@@ -51,6 +54,7 @@ export const PrayerRequestsView: React.FC = () => {
       privacy,
     });
     setMessage('');
+    setLgpdAccepted(false);
   };
 
   return (
@@ -135,14 +139,38 @@ export const PrayerRequestsView: React.FC = () => {
             />
           </div>
 
-          <p className="flex items-start gap-2 text-xs text-[var(--nj-ink-subtle)]">
-            <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--nj-accent-text)]" aria-hidden="true" />
+          <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-[var(--nj-border)] bg-[var(--nj-surface-alt)] p-3 text-xs leading-relaxed text-[var(--nj-ink-muted)]">
+            <input
+              type="checkbox"
+              required
+              checked={lgpdAccepted}
+              onChange={(e) => setLgpdAccepted(e.target.checked)}
+              className="mt-0.5 h-4 w-4 shrink-0 accent-[#0F7656]"
+            />
             <span>
-              Tratamento de dados em conformidade com a LGPD: pedidos restritos jamais aparecem no mural público.
+              Autorizo o tratamento deste pedido pela Nova Jerusalém Sampaio conforme a{' '}
+              {onOpenPrivacy ? (
+                <button
+                  type="button"
+                  onClick={onOpenPrivacy}
+                  className="font-semibold text-[var(--nj-accent-text)] underline"
+                >
+                  Política de Privacidade (LGPD)
+                </button>
+              ) : (
+                <strong className="font-semibold text-[var(--nj-ink)]">
+                  Política de Privacidade (LGPD)
+                </strong>
+              )}
+              . Pedidos restritos ou anônimos jamais aparecem no mural público.
             </span>
-          </p>
+          </label>
 
-          <button type="submit" className="nj-btn-primary w-full rounded-md px-4 py-2.5 text-sm">
+          <button
+            type="submit"
+            disabled={!lgpdAccepted}
+            className="nj-btn-primary w-full rounded-md px-4 py-2.5 text-sm disabled:opacity-55"
+          >
             Enviar pedido de oração
           </button>
         </form>

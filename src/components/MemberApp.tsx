@@ -15,6 +15,7 @@ import {
   Music,
   Radio,
   Shield,
+  ShieldCheck,
   Sparkles,
   Users,
 } from 'lucide-react';
@@ -25,6 +26,7 @@ import { PWAInstallButton, ThemeToggleButton } from './PWAInstallButton';
 import { AdminLoginModal } from './ui/AdminLoginModal';
 import { AboutChurchView } from './member/AboutChurchView';
 import { MinistriesHubView } from './member/MinistriesHubView';
+import { PrivacyLegalView, PrivacySubTab } from './member/PrivacyLegalView';
 import {
   BroadcastsView,
   ContributionsView,
@@ -52,6 +54,7 @@ const VALID_TABS: MemberTab[] = [
   'espiritual',
   'contribuicoes',
   'notificacoes',
+  'privacidade',
   'mais',
 ];
 
@@ -72,6 +75,7 @@ export const MemberApp: React.FC<{
   const initial = resolveInitialTab(initialTab);
   const [activeTab, setActiveTab] = useState<MemberTab>(initial.tab);
   const [ministrySubMode, setMinistrySubMode] = useState<'central' | 'minhas'>(initial.subMode);
+  const [privacySubTab, setPrivacySubTab] = useState<PrivacySubTab>('politica');
   const [showLoginModal, setShowLoginModal] = useState(false);
   const {
     churchInfo,
@@ -83,6 +87,8 @@ export const MemberApp: React.FC<{
     hasScheduleAccess,
     dataLoading,
     dataError,
+    lgpdConsentAt,
+    acceptLgpdPolicy,
     signOutUser,
   } = useChurch();
 
@@ -105,6 +111,12 @@ export const MemberApp: React.FC<{
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const openPrivacy = (sub: PrivacySubTab = 'politica') => {
+    setPrivacySubTab(sub);
+    setActiveTab('privacidade');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const sidebarItems: {
     id: MemberTab;
     label: string;
@@ -122,6 +134,7 @@ export const MemberApp: React.FC<{
     { id: 'espiritual', label: 'Conteúdos Espirituais', icon: Sparkles },
     { id: 'contribuicoes', label: 'Contribuições Pix', icon: HeartHandshake },
     { id: 'notificacoes', label: 'Notificações', icon: Bell, badge: unreadNotifs || undefined },
+    { id: 'privacidade', label: 'Privacidade (LGPD)', icon: ShieldCheck },
   ];
 
   const mobileTabs: {
@@ -314,10 +327,13 @@ export const MemberApp: React.FC<{
           {activeTab === 'musica' && <MusicMinistryView />}
           {activeTab === 'igreja' && <AboutChurchView />}
           {activeTab === 'transmissoes' && <BroadcastsView />}
-          {activeTab === 'oracao' && <PrayerRequestsView />}
+          {activeTab === 'oracao' && <PrayerRequestsView onOpenPrivacy={() => openPrivacy('politica')} />}
           {activeTab === 'espiritual' && <SpiritualContentView />}
           {activeTab === 'contribuicoes' && <ContributionsView />}
           {activeTab === 'notificacoes' && <NotificationsView onNavigate={(t) => navigate(t)} />}
+          {activeTab === 'privacidade' && (
+            <PrivacyLegalView key={privacySubTab} initialTab={privacySubTab} />
+          )}
 
           {activeTab === 'mais' && (
             <section className="space-y-6">
@@ -420,6 +436,12 @@ export const MemberApp: React.FC<{
                     onClick: () => navigate('contribuicoes'),
                   },
                   {
+                    title: 'Privacidade (LGPD) e Direitos',
+                    desc: 'Política LGPD, exportar ou excluir meus dados e direitos autorais',
+                    icon: ShieldCheck,
+                    onClick: () => openPrivacy('politica'),
+                  },
+                  {
                     title: 'Site Institucional',
                     desc: 'Voltar para a vitrine pública da Nova Jerusalém Sampaio',
                     icon: Globe,
@@ -456,8 +478,79 @@ export const MemberApp: React.FC<{
               </div>
             </section>
           )}
+
+          {/* Rodapé Legal & Direitos Autorais Exclusivos — Nova Jerusalém Sampaio */}
+          <footer className="mt-10 border-t border-[var(--nj-border)] pt-5 text-center sm:text-left">
+            <div className="flex flex-col items-center justify-between gap-3 sm:flex-row">
+              <div className="space-y-0.5 text-[11px] leading-relaxed text-[var(--nj-ink-subtle)]">
+                <p className="font-semibold text-[var(--nj-ink-muted)]">
+                  © 2026 {churchInfo.officialName} ({churchInfo.displayName}). Todos os direitos reservados.
+                </p>
+                <p>
+                  Propriedade exclusiva da Nova Jerusalém Sampaio · Proibida a cópia, clonagem ou reprodução sem autorização (Leis nº 9.610/98 e 9.609/98).
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 text-[11px] font-medium text-[var(--nj-accent-text)]">
+                <button
+                  type="button"
+                  onClick={() => openPrivacy('politica')}
+                  className="hover:underline"
+                >
+                  Política LGPD
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openPrivacy('titular')}
+                  className="hover:underline"
+                >
+                  Meus Dados
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openPrivacy('direitos')}
+                  className="hover:underline"
+                >
+                  Direitos Autorais
+                </button>
+              </div>
+            </div>
+          </footer>
         </main>
       </div>
+
+      {/* Aviso Discreto de Privacidade (LGPD) no Primeiro Acesso */}
+      {!lgpdConsentAt && activeTab !== 'privacidade' && (
+        <div
+          role="region"
+          aria-label="Aviso de Privacidade LGPD"
+          className="fixed right-3 bottom-16 left-3 z-40 mx-auto max-w-2xl rounded-xl border border-[var(--nj-border-strong)] bg-[var(--nj-surface)] p-3.5 shadow-[var(--nj-shadow-lg)] lg:bottom-4"
+        >
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-2.5 text-xs leading-relaxed text-[var(--nj-ink-muted)]">
+              <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[var(--nj-accent-text)]" aria-hidden="true" />
+              <p>
+                O <strong className="text-[var(--nj-ink)]">NJ App</strong> respeita a <strong className="text-[var(--nj-ink)]">LGPD</strong>. Usamos apenas armazenamento essencial (sem anúncios ou venda de dados). Todos os direitos reservados à {churchInfo.displayName}.
+              </p>
+            </div>
+            <div className="flex shrink-0 items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => openPrivacy('politica')}
+                className="nj-btn-secondary rounded-md px-3 py-1.5 text-xs whitespace-nowrap"
+              >
+                Ler Política
+              </button>
+              <button
+                type="button"
+                onClick={() => void acceptLgpdPolicy()}
+                className="nj-btn-primary rounded-md px-3.5 py-1.5 text-xs whitespace-nowrap"
+              >
+                Entendi
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Mobile Bottom Navigation Bar (56px, exact 5 tabs) */}
       <nav

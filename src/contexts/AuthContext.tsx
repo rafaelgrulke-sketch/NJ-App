@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import {
+  deleteUser,
   onAuthStateChanged,
   sendEmailVerification,
   signInWithEmailAndPassword,
@@ -19,6 +20,7 @@ export interface AuthContextValue {
   loginWithGoogle: () => Promise<User>;
   resendVerificationEmail: () => Promise<void>;
   logout: () => Promise<void>;
+  deleteCurrentAccount: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -48,6 +50,8 @@ function translateFirebaseAuthError(error: unknown): string {
       return 'Este domínio ainda não foi autorizado em Firebase Console → Authentication → Settings → Authorized domains.';
     case 'auth/network-request-failed':
       return 'Erro de conexão com o Firebase. Verifique sua internet e tente novamente.';
+    case 'auth/requires-recent-login':
+      return 'Por segurança, saia e entre novamente na sua conta antes de concluir a exclusão definitiva do acesso.';
     default:
       return 'Não foi possível concluir a autenticação. Tente novamente.';
   }
@@ -134,6 +138,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  const deleteCurrentAccount = async (): Promise<void> => {
+    if (!auth.currentUser) return;
+    setAuthLoading(true);
+    setAuthError(null);
+    try {
+      await deleteUser(auth.currentUser);
+    } catch (error) {
+      const message = translateFirebaseAuthError(error);
+      setAuthError(message);
+      throw new Error(message);
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
   return (
     <AuthContext.Provider
       value={{
@@ -146,6 +165,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         loginWithGoogle,
         resendVerificationEmail,
         logout,
+        deleteCurrentAccount,
       }}
     >
       {children}

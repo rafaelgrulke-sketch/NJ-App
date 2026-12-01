@@ -156,6 +156,7 @@ export const EventDetailModal: React.FC<EventDetailModalProps> = ({
   const [regPhone, setRegPhone] = useState('');
   const [regEmail, setRegEmail] = useState('');
   const [regNotes, setRegNotes] = useState('');
+  const [lgpdConsent, setLgpdConsent] = useState(false);
   const [submitted, setSubmitted] = useState(false);
 
   if (!event) return null;
@@ -175,7 +176,7 @@ export const EventDetailModal: React.FC<EventDetailModalProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!regName.trim() || !regPhone.trim()) return;
+    if (!regName.trim() || !regPhone.trim() || !lgpdConsent) return;
     onRegister(event.id, {
       name: regName.trim(),
       phone: regPhone.trim(),
@@ -186,6 +187,7 @@ export const EventDetailModal: React.FC<EventDetailModalProps> = ({
     setRegPhone('');
     setRegEmail('');
     setRegNotes('');
+    setLgpdConsent(false);
     setSubmitted(true);
   };
 
@@ -349,11 +351,23 @@ export const EventDetailModal: React.FC<EventDetailModalProps> = ({
                     />
                   </div>
                 </div>
+                <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-[var(--nj-border)] bg-[var(--nj-surface-alt)] p-3 text-xs leading-relaxed text-[var(--nj-ink-muted)]">
+                  <input
+                    type="checkbox"
+                    required
+                    checked={lgpdConsent}
+                    onChange={(e) => setLgpdConsent(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 shrink-0 accent-[#0F7656]"
+                  />
+                  <span>
+                    Concordo com o uso dos meus dados exclusivamente pela <strong className="text-[var(--nj-ink)]">Nova Jerusalém Sampaio</strong> para organizar esta inscrição, em conformidade com a <strong className="text-[var(--nj-ink)]">LGPD (Lei nº 13.709/2018)</strong>.
+                  </span>
+                </label>
                 <div className="flex justify-end gap-2 pt-1">
                   <Button variant="secondary" size="sm" onClick={onClose}>
                     Fechar
                   </Button>
-                  <Button type="submit" variant="primary" size="sm">
+                  <Button type="submit" variant="primary" size="sm" disabled={!lgpdConsent}>
                     Confirmar inscrição
                   </Button>
                 </div>

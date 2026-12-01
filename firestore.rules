@@ -137,6 +137,7 @@ service cloud.firestore {
           'completedBibleDays',
           'readNotificationIds',
           'notificationPrefs',
+          'lgpdAcceptedAt',
           'createdAt',
           'updatedAt'
         ]) &&
@@ -152,6 +153,7 @@ service cloud.firestore {
         (!('completedBibleDays' in data) || isBoundedStringList(data.completedBibleDays, 60)) &&
         (!('readNotificationIds' in data) || isBoundedStringList(data.readNotificationIds, 200)) &&
         (!('notificationPrefs' in data) || data.notificationPrefs is map) &&
+        (!('lgpdAcceptedAt' in data) || (data.lgpdAcceptedAt is string && data.lgpdAcceptedAt.size() <= 40)) &&
         data.createdAt is timestamp &&
         data.updatedAt == request.time;
     }
@@ -476,11 +478,15 @@ service cloud.firestore {
             incoming().email == existing().email &&
             incoming().diff(existing()).affectedKeys().hasOnly([
               'displayName', 'photoUrl', 'favoriteTrackIds', 'eventReminders',
-              'completedBibleDays', 'readNotificationIds', 'notificationPrefs', 'updatedAt'
+              'completedBibleDays', 'readNotificationIds', 'notificationPrefs', 'lgpdAcceptedAt', 'updatedAt'
             ])
           )
         );
-      allow delete: if false;
+      // LGPD Art. 18, VI: Verified account owner can delete their own profile (bootstrap superadmin protected)
+      allow delete: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isOwner(userId) &&
+        existing().email != 'rafaelgrulke123@gmail.com';
 
       // 2b. Private Personal Sermon Notes (Pillar 1 Master Gate)
       match /sermonNotes/{noteId} {
@@ -540,7 +546,10 @@ service cloud.firestore {
         ) &&
         exists(/databases/$(database)/documents/events/$(incoming().eventId));
       allow update: if false;
-      allow delete: if isVerifiedUser() && isValidId(registrationId) && isSuperAdminOrPastoral();
+      // LGPD Art. 18, VI: Owner can erase their own event registration, or Superadmin/Pastoral
+      allow delete: if isVerifiedUser() && isValidId(registrationId) && (
+        existing().userId == request.auth.uid || isSuperAdminOrPastoral()
+      );
     }
 
     // 5. Announcements
@@ -761,7 +770,10 @@ service cloud.firestore {
             incoming().diff(existing()).affectedKeys().hasOnly(['prayingCount'])
           )
         );
-      allow delete: if isVerifiedUser() && isValidId(prayerId) && isSuperAdminOrPastoral();
+      // LGPD Art. 18, VI: Owner can erase their own prayer request, or Superadmin/Pastoral
+      allow delete: if isVerifiedUser() && isValidId(prayerId) && (
+        existing().authorId == request.auth.uid || isSuperAdminOrPastoral()
+      );
     }
 
     // 14. Broadcast Videos (YouTube Live & Recorded Sermons - Public Read, Admin Write Only)

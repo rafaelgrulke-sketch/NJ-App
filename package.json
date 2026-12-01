@@ -1,7 +1,9 @@
 {
-  "name": "react-example",
+  "name": "nj-app-nova-jerusalem-sampaio",
   "private": true,
-  "version": "0.0.0",
+  "license": "UNLICENSED",
+  "author": "Igreja Batista em Renovação Espiritual Nova Jerusalém (Nova Jerusalém Sampaio)",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",

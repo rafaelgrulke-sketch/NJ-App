@@ -34,6 +34,7 @@ export interface RegisteredUser {
     comunicado: boolean;
     transmissao: boolean;
   };
+  lgpdAcceptedAt?: string;
 }
 
 export interface WeeklyService {

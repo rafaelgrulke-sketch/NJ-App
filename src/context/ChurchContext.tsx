@@ -5,6 +5,7 @@ import {
   deleteDoc,
   doc,
   getDoc,
+  getDocs,
   onSnapshot,
   query,
   serverTimestamp,
@@ -95,6 +96,7 @@ import {
 } from '../utils/security';
 
 const THEME_KEY = 'nj_sampaio_theme_v3';
+const LGPD_CONSENT_KEY = 'nj_sampaio_lgpd_consent_v1';
 
 export interface NotificationPreferences {
   escala: boolean;
@@ -216,6 +218,11 @@ interface ChurchContextValue {
   markNotificationRead: (id: string) => void;
   markAllNotificationsRead: () => void;
   toggleNotificationPref: (key: keyof NotificationPreferences) => void;
+  lgpdConsentAt: string | null;
+  acceptLgpdPolicy: () => Promise<void>;
+  exportMyPersonalData: () => Promise<void>;
+  clearLocalBrowserData: () => void;
+  deleteMyAccountAndData: () => Promise<{ ok: boolean; message: string }>;
   resetDemoData: () => void;
 }
 
@@ -240,7 +247,15 @@ export const ChurchProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     authLoading,
     loginWithGoogle,
     logout: authLogout,
+    deleteCurrentAccount,
   } = useAuth();
+  const [localLgpdConsentAt, setLocalLgpdConsentAt] = useState<string | null>(() => {
+    try {
+      return localStorage.getItem(LGPD_CONSENT_KEY);
+    } catch {
+      return null;
+    }
+  });
   const [profileReady, setProfileReady] = useState(false);
   const authReady = baseAuthReady && (!authUser || profileReady);
   const [userProfile, setUserProfile] = useState<RegisteredUser | null>(null);
@@ -2011,6 +2026,168 @@ export const ChurchProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     void patchOwnUserPrefs({ notificationPrefs: next });
   };
 
+  const lgpdConsentAt = userProfile?.lgpdAcceptedAt || localLgpdConsentAt;
+
+  const acceptLgpdPolicy = async () => {
+    const isoNow = new Date().toISOString();
+    setLocalLgpdConsentAt(isoNow);
+    try {
+      localStorage.setItem(LGPD_CONSENT_KEY, isoNow);
+    } catch {
+      // ignore storage quota errors
+    }
+    if (authUser) {
+      await patchOwnUserPrefs({ lgpdAcceptedAt: isoNow });
+    }
+    notify('Ciência da Política de Privacidade (LGPD) registrada.');
+  };
+
+  const clearLocalBrowserData = () => {
+    try {
+      localStorage.removeItem(THEME_KEY);
+      localStorage.removeItem(LGPD_CONSENT_KEY);
+    } catch {
+      // ignore
+    }
+    setLocalLgpdConsentAt(null);
+    setTheme('light');
+    notify('Preferências locais removidas deste dispositivo.');
+  };
+
+  const exportMyPersonalData = async () => {
+    if (!authUser) {
+      notify('Faça login para exportar os dados vinculados à sua conta.', 'warning');
+      return;
+    }
+    try {
+      const uid = authUser.uid;
+      const [notesSnap, regSnap, prayersSnap, unavailSnap] = await Promise.all([
+        getDocs(collection(db, 'users', uid, 'sermonNotes')).catch(() => null),
+        getDocs(query(collection(db, 'eventRegistrations'), where('userId', '==', uid))).catch(() => null),
+        getDocs(query(collection(db, 'prayers'), where('authorId', '==', uid))).catch(() => null),
+        getDocs(query(collection(db, 'unavailability'), where('userId', '==', uid))).catch(() => null),
+      ]);
+
+      const exportBundle = {
+        controlador: churchInfo.officialName,
+        aplicativo: 'NJ App — Nova Jerusalém Sampaio',
+        baseLegal: 'LGPD — Lei nº 13.709/2018 (Art. 18, incisos II e V — Acesso e Portabilidade)',
+        geradoEm: new Date().toISOString(),
+        titular: {
+          uid,
+          nome: userProfile?.displayName || authUser.displayName || '',
+          email: userProfile?.email || authUser.email || '',
+          perfil: userProfile?.role || realRole,
+          ministeriosVinculados: userProfile?.ministryIds || [],
+          consentimentoLgpdEm: lgpdConsentAt || null,
+        },
+        preferencias: {
+          faixasFavoritas: favoriteTrackIds,
+          lembretesEventos: eventReminders,
+          diasPlanoBiblico: completedBibleDayIds,
+          notificacoes: notificationPrefs,
+        },
+        anotacoesSermoes: notesSnap
+          ? notesSnap.docs.map((d) => ({ id: d.id, ...d.data() }))
+          : sermonNotes,
+        inscricoesEventos: regSnap
+          ? regSnap.docs.map((d) => ({ id: d.id, ...d.data() }))
+          : [],
+        pedidosOracao: prayersSnap
+          ? prayersSnap.docs.map((d) => ({ id: d.id, ...d.data() }))
+          : [],
+        indisponibilidadesEscala: unavailSnap
+          ? unavailSnap.docs.map((d) => ({ id: d.id, ...d.data() }))
+          : [],
+      };
+
+      const blob = new Blob([JSON.stringify(exportBundle, null, 2)], {
+        type: 'application/json;charset=utf-8',
+      });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `meus-dados-lgpd-nova-jerusalem-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+      notify('Arquivo JSON com todos os seus dados pessoais (LGPD) baixado.');
+    } catch {
+      notify('Não foi possível exportar seus dados agora. Tente novamente.', 'warning');
+    }
+  };
+
+  const deleteMyAccountAndData = async (): Promise<{ ok: boolean; message: string }> => {
+    if (!authUser) {
+      clearLocalBrowserData();
+      return {
+        ok: true,
+        message: 'Nenhum dado em servidor encontrado. As preferências locais deste navegador foram apagadas.',
+      };
+    }
+
+    if ((authUser.email || '').toLowerCase() === BOOTSTRAP_SUPERADMIN_EMAIL) {
+      const msg =
+        'A conta principal de Superadministrador é protegida contra autoexclusão para evitar bloqueio da igreja. Para transferência, contate a administração.';
+      notify(msg, 'warning');
+      return { ok: false, message: msg };
+    }
+
+    const uid = authUser.uid;
+    try {
+      // 1. Delete user's private subcollection & owned records in Firestore
+      const [notesSnap, regSnap, prayersSnap, unavailSnap] = await Promise.all([
+        getDocs(collection(db, 'users', uid, 'sermonNotes')).catch(() => null),
+        getDocs(query(collection(db, 'eventRegistrations'), where('userId', '==', uid))).catch(() => null),
+        getDocs(query(collection(db, 'prayers'), where('authorId', '==', uid))).catch(() => null),
+        getDocs(query(collection(db, 'unavailability'), where('userId', '==', uid))).catch(() => null),
+      ]);
+
+      const deletePromises: Promise<void>[] = [];
+      notesSnap?.docs.forEach((d) => deletePromises.push(deleteDoc(d.ref)));
+      regSnap?.docs.forEach((d) => deletePromises.push(deleteDoc(d.ref)));
+      prayersSnap?.docs.forEach((d) => deletePromises.push(deleteDoc(d.ref)));
+      unavailSnap?.docs.forEach((d) => deletePromises.push(deleteDoc(d.ref)));
+      await Promise.allSettled(deletePromises);
+
+      // 2. Delete user profile document
+      await deleteDoc(doc(db, 'users', uid));
+
+      // 3. Clear local browser data
+      try {
+        localStorage.removeItem(THEME_KEY);
+        localStorage.removeItem(LGPD_CONSENT_KEY);
+      } catch {
+        // ignore
+      }
+      setLocalLgpdConsentAt(null);
+
+      // 4. Delete Firebase Auth account (or sign out with clear guidance if re-auth is required)
+      try {
+        await deleteCurrentAccount();
+        notify('Sua conta e todos os seus dados pessoais foram excluídos conforme a LGPD.');
+        return {
+          ok: true,
+          message: 'Conta e dados pessoais excluídos com sucesso conforme o Art. 18, VI da LGPD.',
+        };
+      } catch (authErr) {
+        await authLogout().catch(() => undefined);
+        const msg =
+          authErr instanceof Error
+            ? `Seus dados no banco já foram apagados. ${authErr.message}`
+            : 'Seus dados no banco foram apagados e sua sessão foi encerrada.';
+        notify(msg, 'warning');
+        return { ok: true, message: msg };
+      }
+    } catch {
+      const msg =
+        'Não foi possível concluir a exclusão automática dos seus dados. Verifique se seu e-mail está confirmado ou solicite à secretaria.';
+      notify(msg, 'warning');
+      return { ok: false, message: msg };
+    }
+  };
+
   const resetDemoData = () => {
     if (!authUser || !isSuperAdminOrPastoral) {
       notify('Apenas o Superadministrador pode restaurar os dados iniciais no banco.', 'warning');
@@ -2122,6 +2299,11 @@ export const ChurchProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         markNotificationRead,
         markAllNotificationsRead,
         toggleNotificationPref,
+        lgpdConsentAt,
+        acceptLgpdPolicy,
+        exportMyPersonalData,
+        clearLocalBrowserData,
+        deleteMyAccountAndData,
         resetDemoData,
       }}
     >
